@@ -71,6 +71,9 @@
   gtk = {
     enable = true;
     gtk2.configLocation = "${config.xdg.configHome}/gtk-2.0/gtkrc";
+    # Plasma rewrites this file at login; without force, home-manager tries to
+    # back it up, finds an old gtkrc.hm-backup, and aborts the whole activation.
+    gtk2.force = true;
     theme = {
       name = "adw-gtk3-dark";
       package = pkgs.adw-gtk3;

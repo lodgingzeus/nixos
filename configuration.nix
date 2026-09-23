@@ -13,7 +13,18 @@
   # Bootloader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
-  boot.kernelPackages = pkgs.linuxPackages_latest;
+  # Kernel + NVIDIA driver come from nixos-unstable; the rest of the system
+  # stays on 26.05. Kernel 7.2 dropped strncpy() from <linux/string.h>, which
+  # breaks the 595.x NVIDIA module that 26.05 ships. Unstable's bleeding_edge
+  # driver (615.x) builds fine on 7.2. hardware.nvidia.package below follows
+  # this kernel set, so the module always matches the kernel.
+  # To go back to all-stable: pkgs.linuxPackages_latest once 26.05 has a 615+
+  # driver, or pkgs.linuxPackages_6_18 (LTS, works with 595) if unstable breaks.
+  boot.kernelPackages =
+    (import inputs.nixpkgs-unstable {
+      system = pkgs.stdenv.hostPlatform.system;
+      config.allowUnfree = true;
+    }).linuxPackages_latest;
   # Fix backlight control on this ASUS AMD laptop: force the GPU's native
   # backlight interface (amdgpu_bl0) instead of the non-working acpi_video0.
   boot.kernelParams = [ "acpi_backlight=native" ];
@@ -128,7 +139,7 @@
     # Open kernel modules: recommended for Ampere (RTX 30) and newer.
     open = true;
     nvidiaSettings = true;
-    package = config.boot.kernelPackages.nvidiaPackages.stable;
+    package = config.boot.kernelPackages.nvidiaPackages.bleeding_edge;
 
     prime = {
       offload = {
@@ -217,6 +228,9 @@
 
     # Text Editor / IDE
     vscode
+    # Used by the hand-written user unit ~/.config/systemd/user/code-server.service
+    # via /run/current-system/sw/bin/code-server (keeps it GC-safe; see below).
+    code-server
     ((antigravity.override {
       commandLineArgs = "--disable-gpu-sandbox";
     }).fhs)
@@ -337,26 +351,19 @@
   services.tailscale.enable = true;
 
   # code-server: browser-based VS Code, reachable from any device on the
-  # tailnet at http://nixos:4444 (or the machine's Tailscale IP). auth=none
-  # is acceptable here because tailscale0 is a trusted firewall interface
-  # (below) — only tailnet-authenticated devices can reach this port, it is
-  # never exposed to the LAN or the public internet.
-  # Runs as deepak (not a separate code-server user) and points straight at
-  # the same extensions/settings dirs as desktop VS Code, so installed
-  # extensions and settings carry over automatically. Avoid running desktop
-  # VS Code and code-server at the exact same moment against this profile —
-  # both write to the same sqlite state file and concurrent writes could
-  # corrupt it.
-  services.code-server = {
-    enable = true;
-    user = "deepak";
-    group = "users";
-    host = "0.0.0.0";
-    port = 4444;
-    auth = "none";
-    extensionsDir = "/home/deepak/.vscode/extensions";
-    userDataDir = "/home/deepak/.config/Code";
-  };
+  # tailnet at https://nixos.<tailnet>.ts.net (via `tailscale serve` ->
+  # 127.0.0.1:4444). auth=none is acceptable because only tailnet-
+  # authenticated devices can reach it; it is never on the LAN or public
+  # internet.
+  #
+  # This is run as a hand-written *user* unit at
+  # ~/.config/systemd/user/code-server.service (config in
+  # ~/.config/code-server/config.yaml: bind-addr 127.0.0.1:4444, auth none),
+  # NOT via services.code-server. The NixOS module ran a second instance
+  # that crash-looped on EADDRINUSE fighting the user unit for :4444, so it
+  # is disabled here. If you ever switch back to the module, first stop and
+  # remove the user unit.
+  services.code-server.enable = false;
 
   # Avahi/mDNS: lets AirPlay clients (e.g. macOS screen mirroring via UxPlay)
   # discover this machine on the local network.

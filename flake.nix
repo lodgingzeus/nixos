@@ -6,6 +6,10 @@
     # so your package set stays identical until you choose to update.
     nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
 
+    # Unstable: used ONLY for the kernel + NVIDIA driver (see
+    # boot.kernelPackages in configuration.nix). Everything else stays on 26.05.
+    nixpkgs-unstable.url = "github:nixos/nixpkgs/nixos-unstable";
+
     # Home Manager: manages your user environment (dotfiles, themes, Hyprland
     # config) declaratively. Pinned to the same 26.05 release as nixpkgs.
     home-manager = {
